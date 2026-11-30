@@ -1,1 +1,798 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>バイクの部品パズルゲーム 52秒の収集作戦</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        ninja: {
+                            green: '#84cc16',
+                            dark: '#090d16',
+                            card: '#151d2a',
+                            punkPink: '#ff007f',
+                            punkCyan: '#00f0ff',
+                            punkYellow: '#ffe600'
+                        }
+                    },
+                    fontFamily: {
+                        tech: ['Courier New', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @keyframes pulse-slow {
+            0%, 100% { transform: scale(1); opacity: 0.9; }
+            50% { transform: scale(1.03); opacity: 1; }
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
+        }
+        @keyframes pop-in {
+            0% { transform: scale(0.7); opacity: 0; }
+            70% { transform: scale(1.1); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        @keyframes float-sparkle {
+            0% { transform: translateY(0) rotate(0deg) scale(0.8); opacity: 0; }
+            50% { opacity: 1; transform: translateY(-20px) rotate(180deg) scale(1.2); }
+            100% { transform: translateY(-40px) rotate(360deg) scale(0.5); opacity: 0; }
+        }
+        .animate-shake { animation: shake 0.35s ease-in-out; }
+        .animate-pop { animation: pop-in 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        
+        /* パンク風ネオン装飾 */
+        .punk-border {
+            border: 2px solid #00f0ff;
+            box-shadow: 0 0 10px #00f0ff, inset 0 0 15px rgba(0, 240, 255, 0.3);
+        }
+        .punk-pink-glow {
+            box-shadow: 0 0 15px #ff007f, 0 0 30px #ff007f;
+        }
+        .sparkle-particle {
+            position: absolute;
+            pointer-events: none;
+            animation: float-sparkle 2.5s infinite ease-out;
+        }
+        /* キーボード操作時のフォーカス視認性向上 */
+        .slot-focusable:focus {
+            outline: none;
+        }
+        .slot-focusable:focus .slot-ghost {
+            stroke: #00f0ff !important;
+            stroke-width: 3.5 !important;
+            fill: rgba(0, 240, 255, 0.2) !important;
+        }
+        /* サイバーパンク風背景スタイル */
+        .cyberpunk-bg {
+            background-color: #090314;
+            background-image:
+                radial-gradient(circle at 18% 15%, rgba(255, 0, 127, 0.24) 0%, transparent 45%),
+                radial-gradient(circle at 82% 80%, rgba(0, 240, 255, 0.22) 0%, transparent 48%),
+                linear-gradient(180deg, #0b041a 0%, #160930 55%, #090518 100%);
+        }
+        .cyber-grid {
+            background-image:
+                linear-gradient(to right, rgba(0, 240, 255, 0.14) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 0, 127, 0.14) 1px, transparent 1px);
+            background-size: 32px 32px;
+        }
+        .garage-cyber-stage {
+            background:
+                radial-gradient(ellipse at 50% 48%, rgba(56, 189, 248, 0.24) 0%, rgba(168, 85, 247, 0.16) 45%, rgba(15, 10, 35, 0.95) 85%),
+                linear-gradient(180deg, #170d33 0%, #24124d 58%, #101935 100%);
+            box-shadow: inset 0 0 35px rgba(0, 240, 255, 0.22), 0 0 25px rgba(255, 0, 127, 0.18);
+        }
+    </style>
+</head>
+<body class="cyberpunk-bg text-slate-100 font-sans min-h-screen flex flex-col justify-between selection:bg-cyan-500 selection:text-black">
 
+    <!-- ヘッダー -->
+    <header class="bg-[#0d0620]/85 border-b border-fuchsia-500/30 backdrop-blur sticky top-0 z-40 shadow-[0_4px_20px_rgba(255,0,127,0.15)]">
+        <div class="max-w-4xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-2">
+                <span class="text-xl">🏍️</span>
+                <h1 class="font-extrabold text-base md:text-lg tracking-wider text-white">
+                    NINJA <span class="text-cyan-400">PUZZLE</span>
+                </h1>
+            </div>
+            <!-- 残り時間＆状態表示 -->
+            <div id="game-status-bar" class="hidden flex items-center space-x-4">
+                <div class="bg-slate-800 px-3 py-1 rounded-lg border border-slate-700 flex items-center space-x-2">
+                    <span class="text-xs text-slate-400">装着:</span>
+                    <span id="fitted-count" class="font-tech font-bold text-lg text-amber-400">0</span>
+                    <span class="text-xs text-slate-400">/ 15</span>
+                </div>
+                <div class="bg-slate-800 px-3 py-1 rounded-lg border border-slate-700 flex items-center space-x-2">
+                    <span class="text-xs text-slate-400">残り時間:</span>
+                    <span id="timer-display" class="font-tech font-bold text-xl text-cyan-400">52</span>
+                    <span class="text-xs text-slate-400">秒</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- メイン領域 -->
+    <main class="flex-grow flex items-center justify-center p-3 md:p-6 max-w-4xl mx-auto w-full">
+
+        <!-- 1. スタート・カラー選択画面 -->
+        <section id="screen-start" class="w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-6">
+            <div class="text-center space-y-2">
+                <span class="bg-cyan-500/10 text-cyan-400 text-xs px-3 py-1 rounded-full font-semibold border border-cyan-500/20">休み時間52秒パズル！</span>
+                <h2 class="text-2xl md:text-3xl font-extrabold text-white">バイク部品パズル 収集作戦</h2>
+                <p class="text-slate-400 text-sm">バラバラに散らばった15の部品を探し、車体の正解の場所にはめ込もう！</p>
+            </div>
+
+            <!-- カラー選択 section -->
+            <div class="space-y-3">
+                <h3 class="text-sm font-bold text-slate-300 flex items-center gap-2">
+                    <span>🎨</span> バイクのカラーを選択（全9色）：
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" id="color-options">
+                    <!-- JSでカラーボタンを生成 -->
+                </div>
+            </div>
+
+            <!-- ルール・遊び方 -->
+            <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2 text-xs md:text-sm text-slate-300">
+                <h4 class="font-bold text-amber-400 text-sm flex items-center gap-1">🎮 本格パズルの遊び方</h4>
+                <ul class="list-disc list-inside space-y-1.5 text-slate-300">
+                    <li><strong class="text-cyan-400">1. 部品を持ち上げる:</strong> 下の部品一覧から部品を1回タップして持ち上げます。</li>
+                    <li><strong class="text-cyan-400">2. 場所を探してはめる:</strong> バイク上の15個の「点線枠」の中から、正しい形の位置を狙ってタップ！</li>
+                    <li><strong class="text-rose-400">3. 間違えるとやり直し:</strong> 違う場所の枠を選ぶと「ここじゃない！」と弾かれ手元に戻ります。</li>
+                </ul>
+            </div>
+
+            <button id="btn-start" class="w-full py-4 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-lg rounded-xl shadow-lg shadow-cyan-500/20 transition transform active:scale-95 flex justify-center items-center gap-2">
+                <span>🔧 パズルスタート (52秒制限)</span>
+            </button>
+        </section>
+
+        <!-- 2. ゲームプレイ画面 -->
+        <section id="screen-game" class="hidden w-full space-y-4">
+            
+            <!-- 操作メッセージ表示バー -->
+            <div id="game-feedback" class="bg-slate-900 border border-slate-800 px-4 py-2.5 rounded-xl text-center text-xs md:text-sm font-bold text-slate-300 flex items-center justify-center gap-2 transition-all min-h-[44px]">
+                <span>👇 下の部品一覧から持ち上げるパーツを選んでください</span>
+            </div>
+
+            <!-- ガレージ（組み立てエリア） -->
+            <div id="garage-container" class="garage-cyber-stage cyber-grid border-2 border-cyan-400/50 rounded-2xl p-2 md:p-4 shadow-xl relative overflow-hidden">
+                <div class="absolute top-2 left-3 text-[10px] font-bold text-cyan-300 uppercase tracking-widest flex items-center gap-1.5 drop-shadow-[0_0_6px_rgba(0,240,255,0.8)]">
+                    <span class="w-2 h-2 rounded-full bg-fuchsia-500 animate-pulse shadow-[0_0_8px_#ff007f]"></span>
+                    CYBER GARAGE // NEON BAY 09
+                </div>
+
+                <!-- SVG バイクキャンバス (15スロット・間隔拡張版) -->
+                <div class="w-full aspect-[16/9] max-h-[400px] flex items-center justify-center">
+                    <svg id="bike-svg" viewBox="0 0 840 480" class="w-full h-full drop-shadow-[0_0_14px_rgba(0,240,255,0.35)] select-none">
+                        <!-- JSで動的に点線枠と組み立てパーツを描画 -->
+                    </svg>
+                </div>
+            </div>
+
+            <!-- バラバラ部品の収集ストレージ -->
+            <div class="bg-[#110926]/90 border border-fuchsia-500/30 rounded-2xl p-4 space-y-3 shadow-[0_0_20px_rgba(0,0,0,0.5)]">
+                <div class="flex justify-between items-center">
+                    <h3 class="text-xs font-bold text-slate-300 flex items-center gap-1">
+                        📦 散らばった15の部品 <span id="holding-status-badge" class="text-cyan-400 font-bold ml-2"></span>
+                    </h3>
+                </div>
+
+                <!-- 部品選択グリッド (ランダム順) -->
+                <div id="parts-pool" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-5 gap-2.5">
+                    <!-- JSでイラスト付き部品カードを生成 -->
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. クリア画面（パンク風デザイン + キラキラ星） -->
+        <section id="screen-success" class="hidden w-full relative bg-slate-950 border-4 border-cyan-400 rounded-3xl p-6 md:p-8 text-center space-y-6 shadow-2xl overflow-hidden punk-border">
+            <!-- キラキラ背景粒子コンテナ -->
+            <div id="sparkles-container" class="absolute inset-0 pointer-events-none z-0"></div>
+
+            <div class="relative z-10 space-y-2 animate-pop">
+                <span class="inline-block bg-ninja-punkPink text-white font-black text-xs px-4 py-1 rounded-full tracking-wider uppercase shadow-lg">MISSION COMPLETE!</span>
+                <h2 class="text-3xl md:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-pink-500 to-yellow-300">
+                    NINJA 完成！
+                </h2>
+                <p id="clear-time-text" class="text-slate-300 text-sm">見事に全てのパーツを正解の場所にはめ込みました！</p>
+            </div>
+
+            <!-- 完成バイク表示キャンバス -->
+            <div class="relative z-10 garage-cyber-stage cyber-grid border-2 border-pink-500/70 rounded-2xl p-4 shadow-2xl punk-pink-glow">
+                <svg id="complete-bike-svg" viewBox="0 0 800 450" class="w-full h-auto max-h-[300px] drop-shadow-[0_0_16px_rgba(0,240,255,0.45)]">
+                    <!-- JSでフル完成体のSVGを描画 -->
+                </svg>
+            </div>
+
+            <div class="relative z-10 pt-2">
+                <button id="btn-retry-success" class="w-full py-4 bg-gradient-to-r from-pink-500 via-purple-600 to-cyan-400 hover:opacity-90 text-white font-black text-lg rounded-xl shadow-xl transition transform active:scale-95">
+                    🔥 もう一度挑戦する
+                </button>
+            </div>
+        </section>
+
+        <!-- 4. タイムオーバー画面 -->
+        <section id="screen-failed" class="hidden w-full bg-slate-900 border border-rose-900/50 rounded-2xl p-6 text-center space-y-6 shadow-2xl">
+            <div class="space-y-2">
+                <span class="bg-rose-500/10 text-rose-400 text-xs px-3 py-1 rounded-full font-semibold border border-rose-500/20">TIME OVER</span>
+                <h2 class="text-2xl md:text-3xl font-extrabold text-white">作戦失敗...！</h2>
+                <p class="text-slate-400 text-sm">52秒以内に全ての部品をはめ込めませんでした。</p>
+            </div>
+
+            <div class="bg-slate-950 p-6 rounded-xl border border-slate-800">
+                <p class="text-amber-400 text-sm font-bold">💡 コツ</p>
+                <p class="text-slate-300 text-xs mt-1">部品のシルエット（形）をよく見て、バイク上の点線枠とマッチする場所を探そう！</p>
+            </div>
+
+            <button id="btn-retry-failed" class="w-full py-4 bg-slate-800 hover:bg-slate-700 text-white font-bold text-lg rounded-xl border border-slate-700 transition transform active:scale-95">
+                🔄 もう一度やり直す
+            </button>
+        </section>
+
+    </main>
+
+    <!-- フッター -->
+    <footer class="bg-slate-900/50 border-t border-slate-800/80 py-3 text-center text-xs text-slate-500">
+        高校生オリジナルバイクパズル作戦 • Kawasaki Ninja Model
+    </footer>
+
+    <!-- ゲームロジック JavaScript -->
+    <script>
+        // --- 1. カラーパレット定義 (全9色) ---
+        // 黒系カラーも背景と重ならないよう、明るめのチャコール色＋明るいエッジ線を設定
+        const COLOR_SCHEMES = [
+            { id: 'black-lime', name: 'ブラック × 黄緑 (Ninja)', primary: '#27272A', line: '#84CC16', dark: '#52525B', edge: '#A3E635', border: 'border-lime-500' },
+            { id: 'white-cyan', name: 'ホワイト × 水色', primary: '#F8FAFC', line: '#06B6D4', dark: '#CBD5E1', edge: '#38BDF8', border: 'border-cyan-400' },
+            { id: 'navy-yellow', name: 'ネイビー × イエロー', primary: '#1E1B4B', line: '#EAB308', dark: '#4338CA', edge: '#FACC15', border: 'border-yellow-400' },
+            { id: 'red-gray', name: 'レッド × グレー', primary: '#991B1B', line: '#9CA3AF', dark: '#B91C1C', edge: '#FCA5A5', border: 'border-rose-500' },
+            { id: 'blue-silver', name: 'ブルー × シルバー', primary: '#1D4ED8', line: '#E2E8F0', dark: '#3B82F6', edge: '#93C5FD', border: 'border-blue-400' },
+            { id: 'brown-white', name: 'ブラウン × ホワイト', primary: '#78350F', line: '#FFFFFF', dark: '#92400E', edge: '#FDE68A', border: 'border-amber-700' },
+            { id: 'black-white', name: 'ブラック × ホワイト', primary: '#27272A', line: '#FFFFFF', dark: '#52525B', edge: '#E2E8F0', border: 'border-slate-300' },
+            { id: 'purple-pink', name: 'パープル × ピンク', primary: '#581C87', line: '#F43F5E', dark: '#7E22CE', edge: '#F472B6', border: 'border-pink-500' },
+            { id: 'blue-purple-grad', name: 'ブルー / パープル (グラデ)', primary: 'url(#bike-grad-blue-purple)', line: '#00F0FF', dark: '#4F46E5', edge: '#22D3EE', border: 'border-cyan-400', isGradient: true, gradientColors: ['#2563EB', '#9333EA'] }
+        ];
+
+        // --- 2. 15個の部品データ構造 ---
+        const PARTS_DATA = [
+            { id: 'frame', name: 'メインフレーム', svg: `<path d="M 5 25 L 35 20 L 55 35 L 40 42 L 15 38 Z" fill="none" stroke="#94A3B8" stroke-width="3"/>` },
+            { id: 'engine', name: 'エンジン', svg: `<rect x="15" y="15" width="30" height="25" rx="3" fill="#334155" stroke="#CBD5E1" stroke-width="2"/><circle cx="30" cy="27" r="7" fill="#1E293B" stroke="#06B6D4" stroke-width="1.5"/>` },
+            { id: 'front-wheel', name: '前輪タイヤ', svg: `<circle cx="30" cy="30" r="18" fill="#1E293B" stroke="#94A3B8" stroke-width="4"/><circle cx="30" cy="30" r="8" fill="none" stroke="#06B6D4" stroke-width="2"/>` },
+            { id: 'rear-wheel', name: '後輪タイヤ', svg: `<circle cx="30" cy="30" r="18" fill="#1E293B" stroke="#94A3B8" stroke-width="5"/><circle cx="30" cy="30" r="8" fill="none" stroke="#06B6D4" stroke-width="2"/>` },
+            { id: 'tank', name: 'フューエルタンク', svg: `<path d="M 10 35 Q 25 15 50 25 Q 45 42 20 40 Z" fill="#334155" stroke="#CBD5E1" stroke-width="2"/><path d="M 15 30 Q 30 20 45 28" fill="none" stroke="#06B6D4" stroke-width="2"/>` },
+            { id: 'front-cowl', name: 'フロントカウル', svg: `<path d="M 10 15 L 50 15 L 40 45 L 10 35 Z" fill="#334155" stroke="#CBD5E1" stroke-width="2"/><polygon points="15,28 30,30 25,38" fill="#E0F2FE"/>` },
+            { id: 'side-cowl', name: 'サイドカウル', svg: `<path d="M 10 15 L 50 15 L 45 45 L 15 40 Z" fill="#334155" stroke="#CBD5E1" stroke-width="2"/><path d="M 15 25 L 40 30" stroke="#06B6D4" stroke-width="3"/>` },
+            { id: 'seat', name: 'シート・リア', svg: `<path d="M 10 30 Q 25 33 30 40 L 15 40 Z" fill="#334155"/><path d="M 28 35 L 55 20 L 45 40 Z" fill="#334155" stroke="#CBD5E1" stroke-width="1.5"/>` },
+            { id: 'muffler', name: 'マフラー', svg: `<path d="M 10 35 L 48 22 L 52 30 L 14 42 Z" fill="#64748B" stroke="#94A3B8" stroke-width="1.5"/><ellipse cx="50" cy="26" rx="3" ry="5" fill="#1E293B"/>` },
+            { id: 'front-fork', name: 'フロントフォーク', svg: `<line x1="15" y1="10" x2="45" y2="40" stroke="#CBD5E1" stroke-width="4"/><line x1="20" y1="10" x2="50" y2="40" stroke="#64748B" stroke-width="2"/>` },
+            { id: 'brake-disc', name: 'ブレーキディスク', svg: `<circle cx="30" cy="25" r="14" fill="none" stroke="#94A3B8" stroke-width="3" stroke-dasharray="3,2"/><circle cx="30" cy="25" r="6" fill="#334155"/>` },
+            { id: 'handle', name: 'セパハン＆メーター', svg: `<path d="M 10 25 L 30 20 L 50 25 M 25 15 L 35 15" stroke="#CBD5E1" stroke-width="3"/><rect x="26" y="10" width="8" height="6" fill="#06B6D4"/>` },
+            { id: 'headlight', name: '二眼ヘッドライト', svg: `<polygon points="10,20 50,15 40,35 20,35" fill="#1E293B" stroke="#94A3B8"/><circle cx="25" cy="25" r="5" fill="#E0F2FE"/><circle cx="38" cy="24" r="5" fill="#E0F2FE"/>` },
+            { id: 'mirror', name: 'バックミラー', svg: `<path d="M 15 35 L 30 20 L 45 15 L 35 25 Z" fill="#334155" stroke="#06B6D4" stroke-width="1.5"/><line x1="15" y1="35" x2="25" y2="42" stroke="#64748B" stroke-width="2"/>` },
+            { id: 'chain', name: 'ドライブチェーン', svg: `<path d="M 10 25 Q 30 18 50 25 Q 30 32 10 25" fill="none" stroke="#E2E8F0" stroke-width="3" stroke-dasharray="2,2"/><circle cx="10" cy="25" r="6" fill="#475569"/><circle cx="50" cy="25" r="4" fill="#475569"/>` }
+        ];
+
+        // --- 3. ゲーム状態変数 ---
+        let selectedColor = COLOR_SCHEMES[0];
+        let fittedParts = new Set();
+        let holdingPartId = null;
+        let displayPartsPool = [];
+        let timer = 52;
+        let timerInterval = null;
+        let gameActive = false;
+
+        // DOM要素参照
+        let screenStart, screenGame, screenSuccess, screenFailed;
+        let gameStatusBar, timerDisplay, fittedCountDisplay;
+        let colorOptionsContainer, partsPool, bikeSvg, completeBikeSvg;
+        let gameFeedback, holdingStatusBadge, sparklesContainer;
+
+        // --- 4. 初期化 ---
+        function initApp() {
+            screenStart = document.getElementById('screen-start');
+            screenGame = document.getElementById('screen-game');
+            screenSuccess = document.getElementById('screen-success');
+            screenFailed = document.getElementById('screen-failed');
+            gameStatusBar = document.getElementById('game-status-bar');
+            timerDisplay = document.getElementById('timer-display');
+            fittedCountDisplay = document.getElementById('fitted-count');
+            colorOptionsContainer = document.getElementById('color-options');
+            partsPool = document.getElementById('parts-pool');
+            bikeSvg = document.getElementById('bike-svg');
+            completeBikeSvg = document.getElementById('complete-bike-svg');
+            gameFeedback = document.getElementById('game-feedback');
+            holdingStatusBadge = document.getElementById('holding-status-badge');
+            sparklesContainer = document.getElementById('sparkles-container');
+
+            renderColorSelection();
+            setupEventListeners();
+        }
+
+        // イベントリスナー登録
+        function setupEventListeners() {
+            const btnStart = document.getElementById('btn-start');
+            const btnRetrySuccess = document.getElementById('btn-retry-success');
+            const btnRetryFailed = document.getElementById('btn-retry-failed');
+
+            if (btnStart) btnStart.addEventListener('click', startGame);
+            if (btnRetrySuccess) btnRetrySuccess.addEventListener('click', resetToStart);
+            if (btnRetryFailed) btnRetryFailed.addEventListener('click', resetToStart);
+        }
+
+        // スタート画面へリセットして戻る
+        function resetToStart() {
+            if (timerInterval) clearInterval(timerInterval);
+            gameActive = false;
+            fittedParts.clear();
+            holdingPartId = null;
+            timer = 52;
+
+            if (screenGame) screenGame.classList.add('hidden');
+            if (screenSuccess) screenSuccess.classList.add('hidden');
+            if (screenFailed) screenFailed.classList.add('hidden');
+            if (gameStatusBar) gameStatusBar.classList.add('hidden');
+            if (screenStart) screenStart.classList.remove('hidden');
+
+            renderColorSelection();
+        }
+
+        // カラー選択肢生成
+        function renderColorSelection() {
+            if (!colorOptionsContainer) return;
+            colorOptionsContainer.innerHTML = '';
+            COLOR_SCHEMES.forEach((scheme) => {
+                const isSelected = scheme.id === selectedColor.id;
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.className = `p-3 rounded-xl border-2 text-left flex items-center justify-between transition ${
+                    isSelected ? `${scheme.border} bg-slate-800 shadow-md` : 'border-slate-800 bg-slate-950 hover:border-slate-700'
+                }`;
+
+                const previewBg = scheme.isGradient 
+                    ? `background: linear-gradient(135deg, ${scheme.gradientColors[0]}, ${scheme.gradientColors[1]})` 
+                    : `background-color: ${scheme.primary}`;
+
+                card.innerHTML = `
+                    <div class="flex items-center space-x-2">
+                        <div class="flex space-x-1 items-center">
+                            <span class="w-4 h-6 rounded" style="${previewBg}; border:1px solid ${scheme.edge}"></span>
+                            <span class="w-2 h-6 rounded" style="background-color: ${scheme.line}"></span>
+                        </div>
+                        <span class="text-xs font-bold text-slate-200 leading-tight">${scheme.name}</span>
+                    </div>
+                    ${isSelected ? '<span class="text-cyan-400 text-[10px] font-bold">選択中</span>' : ''}
+                `;
+                card.addEventListener('click', () => {
+                    selectedColor = scheme;
+                    renderColorSelection();
+                });
+                colorOptionsContainer.appendChild(card);
+            });
+        }
+
+        // --- 5. ゲーム開始 ---
+        function startGame() {
+            fittedParts.clear();
+            holdingPartId = null;
+            timer = 52;
+            gameActive = true;
+
+            displayPartsPool = [...PARTS_DATA].sort(() => Math.random() - 0.5);
+
+            if (screenStart) screenStart.classList.add('hidden');
+            if (screenSuccess) screenSuccess.classList.add('hidden');
+            if (screenFailed) screenFailed.classList.add('hidden');
+            if (screenGame) screenGame.classList.remove('hidden');
+            if (gameStatusBar) gameStatusBar.classList.remove('hidden');
+
+            updateStatusBar();
+            showFeedback('👇 下の部品をタップして持ち上げてください', 'normal');
+            renderPartsPool();
+            renderBikeCanvas();
+
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                timer--;
+                updateStatusBar();
+                if (timer <= 0) {
+                    endGame(false);
+                }
+            }, 1000);
+        }
+
+        // タイマー・カウント更新
+        function updateStatusBar() {
+            if (timerDisplay) timerDisplay.textContent = timer;
+            if (fittedCountDisplay) fittedCountDisplay.textContent = fittedParts.size;
+            if (timerDisplay) {
+                if (timer <= 10) {
+                    timerDisplay.className = "font-tech font-bold text-xl text-rose-500 animate-ping";
+                } else {
+                    timerDisplay.className = "font-tech font-bold text-xl text-cyan-400";
+                }
+            }
+        }
+
+        // 部品持ち上げ処理
+        function holdPart(partId) {
+            if (!gameActive || fittedParts.has(partId)) return;
+            
+            holdingPartId = partId;
+            const partObj = PARTS_DATA.find(p => p.id === partId);
+            showFeedback(`✋ 【${partObj.name}】を持ち上げ中！バイク上の正解の枠をタップ！`, 'holding');
+            renderPartsPool();
+        }
+
+        // キーボードでのスロット操作
+        function handleSlotKeyDown(event, slotId) {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                handleSlotClick(slotId);
+            }
+        }
+
+        // ガレージの枠をタップした時の判定
+        function handleSlotClick(slotId) {
+            if (!gameActive) return;
+
+            if (!holdingPartId) {
+                showFeedback('⚠️ まず下に落ちている部品を選んで持ち上げてください！', 'warning');
+                triggerGarageShake();
+                return;
+            }
+
+            if (holdingPartId === slotId) {
+                fittedParts.add(holdingPartId);
+                const fittedObj = PARTS_DATA.find(p => p.id === holdingPartId);
+                holdingPartId = null;
+
+                showFeedback(`✨ 【${fittedObj.name}】がガチンとはまりました！`, 'success');
+                updateStatusBar();
+                renderPartsPool();
+                renderBikeCanvas();
+
+                if (fittedParts.size === PARTS_DATA.length) {
+                    setTimeout(() => endGame(true), 400);
+                }
+            } else {
+                holdingPartId = null;
+                showFeedback('❌ 場所がちがう！部品が手元から戻されました', 'error');
+                triggerGarageShake();
+                renderPartsPool();
+            }
+        }
+
+        function triggerGarageShake() {
+            const container = document.getElementById('garage-container');
+            if (!container) return;
+            container.classList.remove('animate-shake');
+            void container.offsetWidth;
+            container.classList.add('animate-shake');
+        }
+
+        // フィードバックメッセージ表示
+        function showFeedback(text, type) {
+            if (!gameFeedback) return;
+            gameFeedback.textContent = text;
+            if (type === 'error') {
+                gameFeedback.className = "bg-rose-950/80 border border-rose-500 px-4 py-2.5 rounded-xl text-center text-xs md:text-sm font-bold text-rose-200 animate-shake";
+            } else if (type === 'success') {
+                gameFeedback.className = "bg-emerald-950/80 border border-emerald-500 px-4 py-2.5 rounded-xl text-center text-xs md:text-sm font-bold text-emerald-300 animate-pop";
+            } else if (type === 'holding') {
+                gameFeedback.className = "bg-amber-950/80 border border-amber-500 px-4 py-2.5 rounded-xl text-center text-xs md:text-sm font-bold text-amber-300";
+            } else if (type === 'warning') {
+                gameFeedback.className = "bg-cyan-950/80 border border-cyan-500 px-4 py-2.5 rounded-xl text-center text-xs md:text-sm font-bold text-cyan-300";
+            } else {
+                gameFeedback.className = "bg-slate-900 border border-slate-800 px-4 py-2.5 rounded-xl text-center text-xs md:text-sm font-bold text-slate-300";
+            }
+
+            if (holdingStatusBadge) {
+                if (holdingPartId) {
+                    const partObj = PARTS_DATA.find(p => p.id === holdingPartId);
+                    holdingStatusBadge.textContent = `(選択中: ${partObj.name})`;
+                } else {
+                    holdingStatusBadge.textContent = '';
+                }
+            }
+        }
+
+        // 部品ストレージの描画
+        function renderPartsPool() {
+            if (!partsPool) return;
+            partsPool.innerHTML = '';
+            displayPartsPool.forEach((part) => {
+                const isFitted = fittedParts.has(part.id);
+                const isHolding = holdingPartId === part.id;
+
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.disabled = isFitted;
+                card.className = `relative p-2.5 rounded-xl border flex flex-col items-center justify-between text-center select-none transition focus:outline-none focus:ring-2 focus:ring-cyan-400 ${
+                    isFitted 
+                        ? 'bg-slate-950 border-slate-900 opacity-20 cursor-not-allowed' 
+                        : isHolding 
+                            ? 'bg-amber-500/20 border-amber-400 ring-2 ring-amber-400 scale-105 shadow-lg cursor-pointer' 
+                            : 'bg-slate-800/90 border-slate-700 hover:border-cyan-400 cursor-pointer active:scale-95'
+                }`;
+
+                card.innerHTML = `
+                    <div class="w-full h-10 flex items-center justify-center">
+                        <svg viewBox="0 0 60 60" class="w-10 h-10 drop-shadow">
+                            ${part.svg}
+                        </svg>
+                    </div>
+                    <span class="text-[10px] font-bold ${isHolding ? 'text-amber-300' : 'text-slate-300'} truncate w-full mt-1">
+                        ${part.name}
+                    </span>
+                    ${isFitted ? '<span class="absolute inset-0 flex items-center justify-center font-bold text-xs text-emerald-400 bg-slate-950/80 rounded-xl">済</span>' : ''}
+                `;
+
+                if (!isFitted) {
+                    card.addEventListener('click', () => holdPart(part.id));
+                }
+                partsPool.appendChild(card);
+            });
+        }
+
+        // --- 6. SVG バイクガレージの描画 ---
+        function renderBikeCanvas() {
+            if (bikeSvg) {
+                bikeSvg.innerHTML = generateBikeSvgContent(false);
+            }
+        }
+
+        function generateBikeSvgContent(isCompleteView = false) {
+            const pColor = selectedColor.primary;
+            const lColor = selectedColor.line;
+            const dColor = selectedColor.dark;
+            const eColor = selectedColor.edge || '#94A3B8';
+
+            const isFitted = (id) => isCompleteView || fittedParts.has(id);
+            const ghostStyle = "fill: rgba(15, 23, 42, 0.65); stroke: #22D3EE; stroke-width: 2.5; stroke-dasharray: 5,4; pointer-events: all; cursor: pointer;";
+
+            // プレイ中は各スロットの座標を少しずつ外側に離して配置し、重なりによる押し間違いを防ぐ
+            // クリア画面（isCompleteView = true）では全パーツが(0,0)の定位置にピタッと合体する
+            const offsets = isCompleteView ? {} : {
+                'mirror':      'translate(-42, -36)',
+                'handle':      'translate(6, -34)',
+                'front-cowl':  'translate(-34, -12)',
+                'headlight':   'translate(-62, 6)',
+                'front-fork':  'translate(-22, 6)',
+                'front-wheel': 'translate(-46, 32)',
+                'brake-disc':  'translate(12, 46)',
+                'side-cowl':   'translate(-18, 12)',
+                'tank':        'translate(-4, -24)',
+                'frame':       'translate(6, -12)',
+                'engine':      'translate(2, 24)',
+                'seat':        'translate(32, -22)',
+                'muffler':     'translate(38, 12)',
+                'chain':       'translate(26, 36)',
+                'rear-wheel':  'translate(62, 32)'
+            };
+
+            const getTransform = (id) => offsets[id] ? `transform="${offsets[id]}"` : '';
+            const getA11yAttrs = (id, label) => isFitted(id)
+                ? ''
+                : `tabindex="0" role="button" aria-label="${label}の枠" onkeydown="handleSlotKeyDown(event, '${id}')"`;
+
+            const gradDef = selectedColor.isGradient ? `
+                <linearGradient id="bike-grad-blue-purple" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="${selectedColor.gradientColors[0]}" />
+                    <stop offset="100%" stop-color="${selectedColor.gradientColors[1]}" />
+                </linearGradient>
+            ` : '';
+
+            // サイバーパンク背景用のバックライト・床面パースグリッド・ネオンライン
+            const cyberBackdrop = isCompleteView ? `
+                <ellipse cx="400" cy="255" rx="285" ry="135" fill="url(#cyber-aura)" />
+                <polygon points="80,380 720,380 785,442 15,442" fill="rgba(168, 85, 247, 0.14)" stroke="rgba(0, 240, 255, 0.35)" stroke-width="1.5" />
+                <line x1="210" y1="380" x2="145" y2="442" stroke="rgba(0, 240, 255, 0.25)" stroke-width="1.5" />
+                <line x1="335" y1="380" x2="310" y2="442" stroke="rgba(0, 240, 255, 0.25)" stroke-width="1.5" />
+                <line x1="465" y1="380" x2="490" y2="442" stroke="rgba(0, 240, 255, 0.25)" stroke-width="1.5" />
+                <line x1="590" y1="380" x2="655" y2="442" stroke="rgba(0, 240, 255, 0.25)" stroke-width="1.5" />
+                <line x1="80" y1="380" x2="720" y2="380" stroke="#00F0FF" stroke-width="3" stroke-linecap="round" />
+                <line x1="50" y1="408" x2="750" y2="408" stroke="rgba(255, 0, 127, 0.35)" stroke-width="1.5" />
+            ` : `
+                <ellipse cx="420" cy="255" rx="330" ry="165" fill="url(#cyber-aura)" />
+                <polygon points="60,435 780,435 830,475 10,475" fill="rgba(168, 85, 247, 0.14)" stroke="rgba(0, 240, 255, 0.35)" stroke-width="1.5" />
+                <line x1="70" y1="435" x2="770" y2="435" stroke="#00F0FF" stroke-width="3" stroke-linecap="round" />
+                <line x1="40" y1="455" x2="800" y2="455" stroke="rgba(255, 0, 127, 0.35)" stroke-width="1.5" />
+            `;
+
+            return `
+                <defs>
+                    ${gradDef}
+                    <radialGradient id="cyber-aura" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.34" />
+                        <stop offset="55%" stop-color="#C084FC" stop-opacity="0.16" />
+                        <stop offset="100%" stop-color="#090314" stop-opacity="0" />
+                    </radialGradient>
+                </defs>
+
+                <!-- サイバーパンク風ネオンステージ＆床グリッド -->
+                ${cyberBackdrop}
+
+                <!-- 1. メインフレーム -->
+                <g id="svg-part-frame" ${getTransform('frame')} ${getA11yAttrs('frame', 'メインフレーム')} class="slot-focusable cursor-pointer hover:opacity-85" onclick="handleSlotClick('frame')">
+                    ${isFitted('frame') ? `
+                        <path d="M 280 230 L 420 220 L 520 260 L 440 280 L 320 270 Z" fill="${dColor}" stroke="${eColor}" stroke-width="3.5"/>
+                        <path d="M 330 200 L 480 200 L 410 260 Z" fill="none" stroke="${lColor}" stroke-width="4"/>
+                    ` : `<path class="slot-ghost" d="M 280 230 L 420 220 L 520 260 L 440 280 L 320 270 Z" style="${ghostStyle}"/>`}
+                </g>
+
+                <!-- 2. エンジン -->
+                <g id="svg-part-engine" ${getTransform('engine')} ${getA11yAttrs('engine', 'エンジン')} class="slot-focusable cursor-pointer hover:opacity-85" onclick="handleSlotClick('engine')">
+                    ${isFitted('engine') ? `
+                        <rect x="340" y="250" width="100" height="70" rx="10" fill="#334155" stroke="#94A3B8" stroke-width="3"/>
+                        <circle cx="390" cy="285" r="22" fill="#1E293B" stroke="${lColor}" stroke-width="2"/>
+                        <line x1="350" y1="265" x2="430" y2="265" stroke="#64748B" stroke-width="2"/>
+                    ` : `<rect class="slot-ghost" x="340" y="250" width="100" height="70" rx="10" style="${ghostStyle}"/>`}
+                </g>
+
+                <!-- 15. ドライブチェーン -->
+                <g id="svg-part-chain" ${getTransform('chain')} ${getA11yAttrs('chain', 'ドライブチェーン')} class="slot-focusable cursor-pointer hover:opacity-85" onclick="handleSlotClick('chain')">
+                    ${isFitted('chain') ? `
+                        <path d="M 390 285 Q 480 280 580 310 Q 480 330 390 285" fill="none" stroke="#E2E8F0" stroke-width="4" stroke-dasharray="4,2"/>
+                        <circle cx="390" cy="285" r="10" fill="#475569"/>
+                        <circle cx="580" cy="310" r="14" fill="#475569"/>
+                    ` : `<path class="slot-ghost" d="M 390 285 Q 480 280 580 310 Q 480 330 390 285" style="${ghostStyle}"/>`}
+                </g>
+
+                <!-- 10. フロントフォーク -->
+                <g id="svg-part-front-fork" ${getTransform('front-fork')} ${getA11yAttrs('front-fork', 'フロントフォーク')} class="slot-focusable cursor-pointer hover:opacity-85" onclick="handleSlotClick('front-fork')">
+                    ${isFitted('front-fork') ? `
+                        <line x1="285" y1="165" x2="230" y2="310" stroke="#CBD5E1" stroke-width="8" stroke-linecap="round"/>
+                        <line x1="275" y1="165" x2="220" y2="310" stroke="#64748B" stroke-width="4" stroke-linecap="round"/>
+                    ` : `<polygon class="slot-ghost" points="265,150 300,165 245,325 210,310" style="${ghostStyle}"/>`}
+                </g>
+
+                <!-- 3. 前輪タイヤ -->
+                <g id="svg-part-front-wheel" ${getTransform('front-wheel')} ${getA11yAttrs('front-wheel', '前輪タイヤ')} class="slot-focusable cursor-pointer hover:opacity-85" onclick="handleSlotClick('front-wheel')">
+                    ${isFitted('front-wheel') ? `
+                        <circle cx="230" cy="310" r="50" fill="#1E293B" stroke="#94A3B8" stroke-width="9"/>
+                        <circle cx="230" cy="310" r="28" fill="#334155" stroke="${lColor}" stroke-width="3"/>
+                    ` : `<circle class="slot-ghost" cx="230" cy="310" r="50" style="${ghostStyle}"/>`}
+                </g>
+
+                <!-- 11. ブレーキディスク -->
+                <g id="svg-part-brake-disc" ${getTransform('brake-disc')} ${getA11yAttrs('brake-disc', 'ブレーキディスク')} class="slot-focusable cursor-pointer hover:opacity-85" onclick="handleSlotClick('brake-disc')">
+                    ${isFitted('brake-disc') ? `
+                        <circle cx="230" cy="310" r="28" fill="none" stroke="#94A3B8" stroke-width="4" stroke-dasharray="6,4"/>
+                        <circle cx="230" cy="310" r="12" fill="#334155"/>
+                    ` : `<circle class="slot-ghost" cx="230" cy="310" r="28" style="${ghostStyle}"/>`}
+                </g>
+
+                <!-- 4. 後輪タイヤ -->
+                <g id="svg-part-rear-wheel" ${getTransform('rear-wheel')} ${getA11yAttrs('rear-wheel', '後輪タイヤ')} class="slot-focusable cursor-pointer hover:opacity-85" onclick="handleSlotClick('rear-wheel')">
+                    ${isFitted('rear-wheel') ? `
+                        <circle cx="580" cy="310" r="55" fill="#1E293B" stroke="#94A3B8" stroke-width="11"/>
+                        <circle cx="580" cy="310" r="28" fill="#334155" stroke="${lColor}" stroke-width="3"/>
+                    ` : `<circle class="slot-ghost" cx="580" cy="310" r="55" style="${ghostStyle}"/>`}
+                </g>
+
+                <!-- 5. フューエルタンク -->
+                <g id="svg-part-tank" ${getTransform('tank')} ${getA11yAttrs('tank', 'フューエルタンク')} class="slot-focusable cursor-pointer hover:opacity-85" onclick="handleSlotClick('tank')">
+                    ${isFitted('tank') ? `
+                        <path d="M 330 170 Q 400 130 480 170 Q 460 220 350 210 Z" fill="${pColor}" stroke="${eColor}" stroke-width="2.5"/>
+                        <path d="M 350 160 Q 400 145 460 175" fill="none" stroke="${lColor}" stroke-width="4"/>
+                    ` : `<path class="slot-ghost" d="M 330 170 Q 400 130 480 170 Q 460 220 350 210 Z" style="${ghostStyle}"/>`}
+                </g>
+
+                <!-- 8. シート・リアカウル -->
+                <g id="svg-part-seat" ${getTransform('seat')} ${getA11yAttrs('seat', 'シート・リア')} class="slot-focusable cursor-pointer hover:opacity-85" onclick="handleSlotClick('seat')">
+                    ${isFitted('seat') ? `
+                        <path d="M 465 185 Q 505 190 520 205 L 475 215 Z" fill="#334155" stroke="#94A3B8" stroke-width="1.5"/>
+                        <path d="M 505 195 L 620 145 L 590 210 L 510 215 Z" fill="${pColor}" stroke="${eColor}" stroke-width="2.5"/>
+                        <path d="M 525 195 L 605 160" stroke="${lColor}" stroke-width="4"/>
+                    ` : `<path class="slot-ghost" d="M 465 185 L 620 145 L 590 210 L 475 215 Z" style="${ghostStyle}"/>`}
+                </g>
+
+                <!-- 9. マフラー -->
+                <g id="svg-part-muffler" ${getTransform('muffler')} ${getA11yAttrs('muffler', 'マフラー')} class="slot-focusable cursor-pointer hover:opacity-85" onclick="handleSlotClick('muffler')">
+                    ${isFitted('muffler') ? `
+                        <path d="M 420 295 L 595 235 L 610 260 L 435 315 Z" fill="#64748B" stroke="#94A3B8" stroke-width="3"/>
+                        <ellipse cx="603" cy="247" rx="6" ry="12" transform="rotate(-18 603 247)" fill="#1E293B" stroke="${lColor}" stroke-width="2"/>
+                    ` : `<path class="slot-ghost" d="M 420 295 L 595 235 L 610 260 L 435 315 Z" style="${ghostStyle}"/>`}
+                </g>
+
+                <!-- 7. サイドカウル -->
+                <g id="svg-part-side-cowl" ${getTransform('side-cowl')} ${getA11yAttrs('side-cowl', 'サイドカウル')} class="slot-focusable cursor-pointer hover:opacity-85" onclick="handleSlotClick('side-cowl')">
+                    ${isFitted('side-cowl') ? `
+                        <path d="M 275 185 L 365 195 L 355 305 L 285 290 Z" fill="${pColor}" stroke="${eColor}" stroke-width="2.5"/>
+                        <path d="M 285 215 L 355 235" stroke="${lColor}" stroke-width="5"/>
+                        <path d="M 290 250 L 345 270" stroke="${lColor}" stroke-width="3"/>
+                    ` : `<path class="slot-ghost" d="M 275 185 L 365 195 L 355 305 L 285 290 Z" style="${ghostStyle}"/>`}
+                </g>
+
+                <!-- 6. フロントカウル -->
+                <g id="svg-part-front-cowl" ${getTransform('front-cowl')} ${getA11yAttrs('front-cowl', 'フロントカウル')} class="slot-focusable cursor-pointer hover:opacity-85" onclick="handleSlotClick('front-cowl')">
+                    ${isFitted('front-cowl') ? `
+                        <path d="M 215 170 L 315 145 L 300 225 L 210 215 Z" fill="${pColor}" stroke="${eColor}" stroke-width="2.5"/>
+                        <polygon points="270,148 310,120 320,148" fill="#38BDF8" opacity="0.6" stroke="#BAE6FD" stroke-width="2"/>
+                        <path d="M 225 185 L 295 165" stroke="${lColor}" stroke-width="4"/>
+                    ` : `<path class="slot-ghost" d="M 215 170 L 315 145 L 300 225 L 210 215 Z" style="${ghostStyle}"/>`}
+                </g>
+
+                <!-- 13. 二眼ヘッドライト -->
+                <g id="svg-part-headlight" ${getTransform('headlight')} ${getA11yAttrs('headlight', '二眼ヘッドライト')} class="slot-focusable cursor-pointer hover:opacity-85" onclick="handleSlotClick('headlight')">
+                    ${isFitted('headlight') ? `
+                        <polygon points="205,185 245,175 240,210 205,208" fill="#1E293B" stroke="#94A3B8" stroke-width="2"/>
+                        <circle cx="220" cy="195" r="7" fill="#E0F2FE" stroke="#38BDF8" stroke-width="2"/>
+                        <circle cx="235" cy="191" r="6" fill="#E0F2FE" stroke="#38BDF8" stroke-width="2"/>
+                    ` : `<polygon class="slot-ghost" points="205,185 245,175 240,210 205,208" style="${ghostStyle}"/>`}
+                </g>
+
+                <!-- 12. セパハン＆メーター -->
+                <g id="svg-part-handle" ${getTransform('handle')} ${getA11yAttrs('handle', 'セパハン＆メーター')} class="slot-focusable cursor-pointer hover:opacity-85" onclick="handleSlotClick('handle')">
+                    ${isFitted('handle') ? `
+                        <rect x="295" y="135" width="25" height="14" rx="3" fill="#1E293B" stroke="#06B6D4" stroke-width="2"/>
+                        <line x1="295" y1="150" x2="345" y2="162" stroke="#CBD5E1" stroke-width="6" stroke-linecap="round"/>
+                        <circle cx="345" cy="162" r="5" fill="${lColor}"/>
+                    ` : `<rect class="slot-ghost" x="290" y="130" width="60" height="38" rx="6" style="${ghostStyle}"/>`}
+                </g>
+
+                <!-- 14. バックミラー -->
+                <g id="svg-part-mirror" ${getTransform('mirror')} ${getA11yAttrs('mirror', 'バックミラー')} class="slot-focusable cursor-pointer hover:opacity-85" onclick="handleSlotClick('mirror')">
+                    ${isFitted('mirror') ? `
+                        <line x1="265" y1="155" x2="245" y2="115" stroke="#94A3B8" stroke-width="4" stroke-linecap="round"/>
+                        <polygon points="225,105 260,100 255,120 225,120" fill="${dColor}" stroke="${lColor}" stroke-width="2"/>
+                    ` : `<rect class="slot-ghost" x="220" y="95" width="50" height="62" rx="6" style="${ghostStyle}"/>`}
+                </g>
+            `;
+        }
+
+        // --- 7. ゲーム終了・リザルト処理 ---
+        function endGame(isSuccess) {
+            gameActive = false;
+            if (timerInterval) clearInterval(timerInterval);
+
+            if (screenGame) screenGame.classList.add('hidden');
+            if (gameStatusBar) gameStatusBar.classList.add('hidden');
+
+            if (isSuccess) {
+                const usedTime = 52 - timer;
+                const clearTimeText = document.getElementById('clear-time-text');
+                if (clearTimeText) {
+                    clearTimeText.textContent = `クリアタイム: ${usedTime}秒（残り ${timer}秒）！全15パーツを完璧に組み立てました！`;
+                }
+                if (completeBikeSvg) {
+                    completeBikeSvg.innerHTML = generateBikeSvgContent(true);
+                }
+                if (screenSuccess) screenSuccess.classList.remove('hidden');
+                spawnSparkles();
+            } else {
+                if (screenFailed) screenFailed.classList.remove('hidden');
+            }
+        }
+
+        // クリア画面のキラキラ星パーティクル生成
+        function spawnSparkles() {
+            if (!sparklesContainer) return;
+            sparklesContainer.innerHTML = '';
+            const icons = ['✨', '⭐', '⚡', '💥', '🔥'];
+            for (let i = 0; i < 22; i++) {
+                const el = document.createElement('span');
+                el.className = 'sparkle-particle text-lg md:text-2xl';
+                el.textContent = icons[i % icons.length];
+                el.style.left = `${Math.random() * 94}%`;
+                el.style.top = `${15 + Math.random() * 75}%`;
+                el.style.animationDelay = `${Math.random() * 2}s`;
+                sparklesContainer.appendChild(el);
+            }
+        }
+
+        // ページ読み込み時に初期化
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
